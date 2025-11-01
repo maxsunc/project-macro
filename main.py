@@ -265,6 +265,12 @@ class App:
         scrollbar.grid(row=0, column=1, sticky='ns')
         self.listbox.config(yscrollcommand=scrollbar.set)
 
+        # Context menu for deleting actions
+        self.list_menu = tk.Menu(self.root, tearoff=0)
+        self.list_menu.add_command(label='Delete', command=self._delete_selected_actions)
+        # Bind right-click (Button-3 on Windows) to show the context menu
+        self.listbox.bind('<Button-3>', self._on_list_right_click)
+
         note = ttk.Label(frm, text='Hotkeys: F9 start/stop record, F10 play, F11 stop playback. Hotkeys are global.')
         note.grid(row=3, column=0, sticky='w', pady=(6, 0))
 
@@ -282,6 +288,42 @@ class App:
         self.listbox.insert(tk.END, s)
         # auto-scroll
         self.listbox.yview_moveto(1)
+
+    def _on_list_right_click(self, event):
+        """Select the item under pointer and show context menu."""
+        try:
+            idx = self.listbox.nearest(event.y)
+            # If nothing there, do nothing
+            if idx is None:
+                return
+            # select the clicked item
+            self.listbox.selection_clear(0, tk.END)
+            self.listbox.selection_set(idx)
+            # popup menu
+            self.list_menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            try:
+                self.list_menu.grab_release()
+            except Exception:
+                pass
+
+    def _delete_selected_actions(self):
+        """Delete the selected actions from both the UI list and the recorder's events list."""
+        sel = list(self.listbox.curselection())
+        if not sel:
+            return
+        # Delete from highest index to lowest to keep indices valid
+        sel_indices = sorted([int(i) for i in sel], reverse=True)
+        with self.recorder.lock:
+            for i in sel_indices:
+                if 0 <= i < len(self.recorder.events):
+                    del self.recorder.events[i]
+        # Remove from listbox
+        for i in sel_indices:
+            try:
+                self.listbox.delete(i)
+            except Exception:
+                pass
 
     def _set_status(self, status):
         # schedule in UI thread
